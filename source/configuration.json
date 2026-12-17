@@ -1,0 +1,10 @@
+{
+  "InterfaceName": "",
+  "ScanIntervalSeconds": 10,
+  "RequiredAdvantagePercent": 1,
+  "StableMeasurements": 1,
+  "ProfileRefreshSeconds": 10,
+  "CooldownSeconds": 10,
+  "ManualSelectionHoldSeconds": 60,
+  "PauseWhenHotspotIsOn": true
+}
