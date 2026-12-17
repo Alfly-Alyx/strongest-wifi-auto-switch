@@ -110,8 +110,8 @@ Start-Sleep -Seconds 2
 $uninstallCommand = '"' + (Join-Path $installDirectory 'Desinstaller_WiFi_Meilleur_Signal.cmd') + '"'
 $quietUninstallCommand = '"{0}" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "{1}"' -f "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe", (Join-Path $installDirectory 'desinstaller.ps1')
 New-Item -Path $uninstallRegistryPath -Force | Out-Null
-New-ItemProperty -Path $uninstallRegistryPath -Name DisplayName -Value 'Installer Wifi Meilleur Signal' -PropertyType String -Force | Out-Null
-New-ItemProperty -Path $uninstallRegistryPath -Name DisplayVersion -Value '1.3.0' -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $uninstallRegistryPath -Name DisplayName -Value 'Strongest WiFi Auto Switch' -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $uninstallRegistryPath -Name DisplayVersion -Value '1.3.1' -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $uninstallRegistryPath -Name Publisher -Value 'Alfly-Alyx' -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $uninstallRegistryPath -Name InstallLocation -Value $installDirectory -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $uninstallRegistryPath -Name DisplayIcon -Value (Join-Path $installDirectory 'icone_wifi.ico') -PropertyType String -Force | Out-Null

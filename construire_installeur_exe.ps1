@@ -3,10 +3,10 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $sourceDirectory = Join-Path $PSScriptRoot 'source'
-$sourceCodePath = Join-Path $PSScriptRoot 'Installer_Wifi_Meilleur_Signal.cs'
-$manifestPath = Join-Path $PSScriptRoot 'Installer_Wifi_Meilleur_Signal.manifest'
+$sourceCodePath = Join-Path $PSScriptRoot 'Strongest_WiFi_Auto_Switch.cs'
+$manifestPath = Join-Path $PSScriptRoot 'Strongest_WiFi_Auto_Switch.manifest'
 $iconPath = Join-Path $sourceDirectory 'icone_wifi.ico'
-$targetPath = Join-Path $PSScriptRoot 'Installer_Wifi_Meilleur_Signal.exe'
+$targetPath = Join-Path $PSScriptRoot 'Strongest_WiFi_Auto_Switch_Setup.exe'
 $frameworkRoot = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64'
 $cscPath = Get-ChildItem -Path $frameworkRoot -Filter csc.exe -Recurse |
     Sort-Object FullName -Descending |

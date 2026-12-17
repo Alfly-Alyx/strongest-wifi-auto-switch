@@ -1,12 +1,14 @@
-# Installer Wifi Meilleur Signal
+# Strongest WiFi Auto Switch
 
 Programme Windows qui connecte automatiquement le PC au réseau Wi-Fi enregistré dont le signal est le plus fort.
+
+Anciens noms : « WiFi - Meilleur signal » et « Installer Wifi Meilleur Signal ». La tâche planifiée et le dossier d'installation gardent leur nom d'origine, pour que les mises à jour remplacent les anciennes versions.
 
 Windows choisit un réseau selon l'ordre de priorité des profils, pas selon la puissance du signal. Ce programme compare régulièrement les réseaux enregistrés et bascule vers le plus fort.
 
 ## Installation
 
-1. Télécharger `Installer_Wifi_Meilleur_Signal.exe` dans les [Releases](../../releases/latest).
+1. Télécharger `Strongest_WiFi_Auto_Switch_Setup.exe` dans les [Releases](../../releases/latest).
 2. Double-cliquer dessus et accepter la demande de droits administrateur.
 
 L'exécutable n'est pas signé : Windows affiche « éditeur inconnu ».
@@ -57,7 +59,7 @@ Journal : `%ProgramFiles%\WiFiMeilleurSignal\Data\wifi_meilleur_signal.log`
 
 ## Désinstallation
 
-Paramètres > Applications > Installer Wifi Meilleur Signal. Les réseaux et leurs mots de passe sont conservés. `autoSwitch` reste désactivé, même s'il était activé avant l'installation.
+Paramètres > Applications > Strongest WiFi Auto Switch. Les réseaux et leurs mots de passe sont conservés. `autoSwitch` reste désactivé, même s'il était activé avant l'installation.
 
 ## Compilation
 

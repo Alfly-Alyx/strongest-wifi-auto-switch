@@ -6,14 +6,14 @@ using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Installer Wifi Meilleur Signal")]
-[assembly: AssemblyProduct("Installer Wifi Meilleur Signal")]
+[assembly: AssemblyTitle("Strongest WiFi Auto Switch")]
+[assembly: AssemblyProduct("Strongest WiFi Auto Switch")]
 [assembly: AssemblyDescription("Installe le contrôleur système de sélection du meilleur signal Wi-Fi.")]
 [assembly: AssemblyCompany("Alfly-Alyx")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
+[assembly: AssemblyFileVersion("1.3.1.0")]
 
-internal static class InstallerWifiMeilleurSignal
+internal static class StrongestWifiAutoSwitchSetup
 {
     private static readonly string[] PayloadFiles =
     {
@@ -110,7 +110,7 @@ internal static class InstallerWifiMeilleurSignal
                         MessageBox.Show(
                             "L’installation n’a pas pu être terminée (code " + process.ExitCode + ").\r\n\r\n" +
                             "Détails :\r\n" + details,
-                            "Installer Wifi Meilleur Signal — Installation impossible",
+                            "Strongest WiFi Auto Switch — Installation impossible",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Error);
                     }
@@ -122,7 +122,7 @@ internal static class InstallerWifiMeilleurSignal
             {
                 MessageBox.Show(
                     "Installation terminée pour tout le PC.",
-                    "Installer Wifi Meilleur Signal",
+                    "Strongest WiFi Auto Switch",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
             }
@@ -134,7 +134,7 @@ internal static class InstallerWifiMeilleurSignal
             {
                 MessageBox.Show(
                     "L’installation n’a pas pu être terminée.\r\n\r\nDétails :\r\n" + exception.Message,
-                    "Installer Wifi Meilleur Signal — Installation impossible",
+                    "Strongest WiFi Auto Switch — Installation impossible",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
