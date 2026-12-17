@@ -10,8 +10,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Installer Wifi Meilleur Signal")]
 [assembly: AssemblyDescription("Installe le contrôleur système de sélection du meilleur signal Wi-Fi.")]
 [assembly: AssemblyCompany("Alfly-Alyx")]
-[assembly: AssemblyVersion("1.2.1.0")]
-[assembly: AssemblyFileVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 internal static class InstallerWifiMeilleurSignal
 {
@@ -35,8 +35,10 @@ internal static class InstallerWifiMeilleurSignal
             return string.Equals(argument, "/quiet", StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(argument, "-quiet", StringComparison.OrdinalIgnoreCase);
         });
+        // Program Files et non le dossier temporaire : un programme sans droits
+        // administrateur ne peut pas y modifier les scripts avant leur exécution.
         string temporaryDirectory = Path.Combine(
-            Path.GetTempPath(),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             "WiFiMeilleurSignal_" + Guid.NewGuid().ToString("N"));
 
         try

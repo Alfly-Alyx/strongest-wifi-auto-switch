@@ -1,10 +1,13 @@
 {
   "InterfaceName": "",
   "ScanIntervalSeconds": 10,
-  "RequiredAdvantagePercent": 1,
-  "StableMeasurements": 1,
+  "RequiredAdvantagePercent": 8,
+  "StableMeasurements": 2,
   "ProfileRefreshSeconds": 10,
-  "CooldownSeconds": 10,
-  "ManualSelectionHoldSeconds": 60,
+  "CooldownSeconds": 30,
+  "FreshScanSeconds": 30,
+  "ConnectTimeoutSeconds": 20,
+  "FailedNetworkRetrySeconds": 300,
+  "ManualSelectionHoldSeconds": 0,
   "PauseWhenHotspotIsOn": true
 }

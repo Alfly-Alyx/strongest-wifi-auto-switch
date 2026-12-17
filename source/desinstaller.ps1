@@ -2,9 +2,12 @@
 param([switch]$Elevated)
 
 $ErrorActionPreference = 'Stop'
+# Seuls les modules de Windows sont chargés, pas ceux d'un dossier utilisateur.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
 $taskName = 'WiFi - Meilleur signal'
-$installDirectory = [IO.Path]::GetFullPath((Join-Path $env:ProgramData 'WiFiMeilleurSignal'))
-$programDataRoot = [IO.Path]::GetFullPath($env:ProgramData).TrimEnd('\') + '\'
+$programFiles = [Environment]::GetFolderPath('ProgramFiles')
+$installDirectory = Join-Path $programFiles 'WiFiMeilleurSignal'
+$legacyDirectory = Join-Path $env:ProgramData 'WiFiMeilleurSignal'
 $uninstallRegistryPath = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WiFiMeilleurSignal'
 
 $isAdministrator = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -14,9 +17,25 @@ if (-not $isAdministrator) {
     exit $process.ExitCode
 }
 
-if (-not $installDirectory.StartsWith($programDataRoot, [StringComparison]::OrdinalIgnoreCase) -or
-    (Split-Path -Leaf $installDirectory) -ne 'WiFiMeilleurSignal') {
-    throw "Le chemin d’installation attendu est incorrect."
+# Retire le dossier des versions 1.2 et antérieures : un utilisateur sans droits
+# administrateur pouvait y créer des fichiers.
+function Remove-LegacyDirectory {
+    param([string]$Path)
+    try {
+        if (Test-Path -LiteralPath $Path) {
+            # Directory.Delete ne suit pas les liens vers d'autres dossiers.
+            [IO.Directory]::Delete($Path, $true)
+        }
+    }
+    catch {
+        Write-Warning "Ancien dossier non supprimé : $Path ($($_.Exception.Message))"
+    }
+}
+
+function Stop-Controller {
+    Get-CimInstance -ClassName Win32_Process -Filter "Name = 'powershell.exe'" |
+        Where-Object { $_.CommandLine -like '*\WiFiMeilleurSignal\wifi_meilleur_signal.ps1*' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 
 $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
@@ -24,6 +43,8 @@ if ($null -ne $task) {
     Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
 }
+Stop-Controller
+Start-Sleep -Seconds 1
 
 $oldLauncher = Join-Path ([Environment]::GetFolderPath('CommonStartup')) 'WiFi - Meilleur signal.vbs'
 Remove-Item -LiteralPath $oldLauncher -Force -ErrorAction SilentlyContinue
@@ -54,6 +75,8 @@ foreach ($interfaceName in @($interfaceNames | Sort-Object -Unique)) {
 }
 & "$env:SystemRoot\System32\netsh.exe" wlan set createalluserprofile enabled=yes | Out-Null
 
+Set-Location -LiteralPath $env:SystemRoot
+Remove-LegacyDirectory -Path $legacyDirectory
 if (Test-Path -LiteralPath $installDirectory) {
     Remove-Item -LiteralPath $installDirectory -Recurse -Force
 }

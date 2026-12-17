@@ -2,8 +2,12 @@
 param([switch]$Elevated)
 
 $ErrorActionPreference = 'Stop'
+# Seuls les modules de Windows sont chargés, pas ceux d'un dossier utilisateur.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
 $taskName = 'WiFi - Meilleur signal'
-$installDirectory = Join-Path $env:ProgramData 'WiFiMeilleurSignal'
+# Program Files : seul un administrateur peut y créer ou modifier des fichiers.
+$installDirectory = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'WiFiMeilleurSignal'
+$legacyDirectory = Join-Path $env:ProgramData 'WiFiMeilleurSignal'
 $dataDirectory = Join-Path $installDirectory 'Data'
 $oldLauncher = Join-Path ([Environment]::GetFolderPath('CommonStartup')) 'WiFi - Meilleur signal.vbs'
 $uninstallRegistryPath = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WiFiMeilleurSignal'
@@ -21,6 +25,27 @@ if (-not $isAdministrator) {
     exit $process.ExitCode
 }
 
+# Retire le dossier des versions 1.2 et antérieures : un utilisateur sans droits
+# administrateur pouvait y créer des fichiers.
+function Remove-LegacyDirectory {
+    param([string]$Path)
+    try {
+        if (Test-Path -LiteralPath $Path) {
+            # Directory.Delete ne suit pas les liens vers d'autres dossiers.
+            [IO.Directory]::Delete($Path, $true)
+        }
+    }
+    catch {
+        Write-Warning "Ancien dossier non supprimé : $Path ($($_.Exception.Message))"
+    }
+}
+
+function Stop-Controller {
+    Get-CimInstance -ClassName Win32_Process -Filter "Name = 'powershell.exe'" |
+        Where-Object { $_.CommandLine -like '*\WiFiMeilleurSignal\wifi_meilleur_signal.ps1*' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
 if (-not (Test-Path -LiteralPath $installDirectory)) {
     New-Item -Path $installDirectory -ItemType Directory -Force | Out-Null
 }
@@ -28,17 +53,16 @@ if (-not (Test-Path -LiteralPath $dataDirectory)) {
     New-Item -Path $dataDirectory -ItemType Directory -Force | Out-Null
 }
 
-# Arrête proprement l’ancienne version lancée dans les sessions utilisateur.
-$stopPath = Join-Path $installDirectory 'arreter_tous.txt'
-Set-Content -LiteralPath $stopPath -Value 'mise-a-jour' -Encoding ASCII
 Remove-Item -LiteralPath $oldLauncher -Force -ErrorAction SilentlyContinue
-Start-Sleep -Seconds 12
 
 $existingTask = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 if ($null -ne $existingTask) {
     Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
 }
+Stop-Controller
+Start-Sleep -Seconds 1
+Remove-LegacyDirectory -Path $legacyDirectory
 
 foreach ($fileName in @('wifi_meilleur_signal.ps1', 'configuration.json', 'desinstaller.ps1', 'Desinstaller_WiFi_Meilleur_Signal.cmd', 'LISEZ_MOI.txt', 'icone_wifi.ico')) {
     $sourcePath = Join-Path $PSScriptRoot $fileName
@@ -46,10 +70,12 @@ foreach ($fileName in @('wifi_meilleur_signal.ps1', 'configuration.json', 'desin
         throw "Fichier d’installation manquant : $fileName"
     }
     $destinationPath = Join-Path $installDirectory $fileName
+    if ($fileName -eq 'configuration.json' -and (Test-Path -LiteralPath $destinationPath)) {
+        continue # Les réglages déjà choisis sont conservés.
+    }
     Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
     Unblock-File -LiteralPath $destinationPath -ErrorAction SilentlyContinue
 }
-Remove-Item -LiteralPath $stopPath -Force -ErrorAction SilentlyContinue
 
 # Le choix est fondé sur le signal. Le basculement natif par priorité est donc
 # désactivé pour éviter que Windows ne lutte contre le contrôleur.
@@ -85,7 +111,7 @@ $uninstallCommand = '"' + (Join-Path $installDirectory 'Desinstaller_WiFi_Meille
 $quietUninstallCommand = '"{0}" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "{1}"' -f "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe", (Join-Path $installDirectory 'desinstaller.ps1')
 New-Item -Path $uninstallRegistryPath -Force | Out-Null
 New-ItemProperty -Path $uninstallRegistryPath -Name DisplayName -Value 'Installer Wifi Meilleur Signal' -PropertyType String -Force | Out-Null
-New-ItemProperty -Path $uninstallRegistryPath -Name DisplayVersion -Value '1.2.1' -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $uninstallRegistryPath -Name DisplayVersion -Value '1.3.0' -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $uninstallRegistryPath -Name Publisher -Value 'Alfly-Alyx' -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $uninstallRegistryPath -Name InstallLocation -Value $installDirectory -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $uninstallRegistryPath -Name DisplayIcon -Value (Join-Path $installDirectory 'icone_wifi.ico') -PropertyType String -Force | Out-Null
