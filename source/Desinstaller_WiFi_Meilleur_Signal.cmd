@@ -1,12 +1,8 @@
 @echo off
-title Desinstallation - WiFi meilleur signal
-powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0desinstaller.ps1"
-if errorlevel 1 (
-  echo.
-  echo La desinstallation a echoue.
+title Desinstallation - Installer Wifi Meilleur Signal
+cd /d "%SystemRoot%"
+(
+  "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0desinstaller.ps1" || echo La desinstallation a echoue.
   pause
-  exit /b 1
+  exit /b
 )
-echo.
-pause
-
