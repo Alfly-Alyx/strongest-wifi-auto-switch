@@ -99,7 +99,11 @@ foreach ($profileName in @($profileNames | Sort-Object -Unique)) {
 $controllerPath = Join-Path $installDirectory 'wifi_meilleur_signal.ps1'
 $arguments = '-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "{0}" -DataDirectory "{1}"' -f $controllerPath, $dataDirectory
 $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument $arguments
-$trigger = New-ScheduledTaskTrigger -AtStartup
+# Second déclencheur : relance le contrôleur s'il s'est arrêté. Sans effet s'il tourne déjà.
+$trigger = @(
+    (New-ScheduledTaskTrigger -AtStartup),
+    (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5))
+)
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -Hidden -MultipleInstances IgnoreNew -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
 
@@ -111,7 +115,7 @@ $uninstallCommand = '"' + (Join-Path $installDirectory 'Desinstaller_WiFi_Meille
 $quietUninstallCommand = '"{0}" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "{1}"' -f "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe", (Join-Path $installDirectory 'desinstaller.ps1')
 New-Item -Path $uninstallRegistryPath -Force | Out-Null
 New-ItemProperty -Path $uninstallRegistryPath -Name DisplayName -Value 'Strongest WiFi Auto Switch' -PropertyType String -Force | Out-Null
-New-ItemProperty -Path $uninstallRegistryPath -Name DisplayVersion -Value '1.3.1' -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $uninstallRegistryPath -Name DisplayVersion -Value '1.3.2' -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $uninstallRegistryPath -Name Publisher -Value 'Alfly-Alyx' -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $uninstallRegistryPath -Name InstallLocation -Value $installDirectory -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $uninstallRegistryPath -Name DisplayIcon -Value (Join-Path $installDirectory 'icone_wifi.ico') -PropertyType String -Force | Out-Null

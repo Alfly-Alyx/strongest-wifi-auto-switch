@@ -4,12 +4,12 @@ param([string]$DataDirectory = (Join-Path ([IO.Path]::GetTempPath()) ('WifiTests
 
 . (Join-Path $PSScriptRoot '..\source\wifi_meilleur_signal.ps1') -LoadOnly -DataDirectory $DataDirectory
 
-$world = @{ Now = [datetime]'2026-01-01'; Current = $null; Signals = @{}; Refuse = @(); Connects = @(); Manual = $false; ManualDisconnect = $false; Scans = 0 }
+$world = @{ Now = [datetime]'2026-01-01'; Current = $null; Signals = @{}; Refuse = @(); Connects = @(); Manual = $false; ManualDisconnect = $false; Scans = 0; Open = @() }
 function Get-Now { $world.Now }
 function Test-MobileHotspotIsOn { $false }
 function Get-WifiInterfaceName { 'Wi-Fi' }
 function Invoke-WifiScan { $world.Scans++; $true }
-function Get-SavedWifiProfiles { param($InterfaceName) 'A', 'B', 'C' | ForEach-Object { [pscustomobject]@{ ProfileName = $_; Ssid = $_ } } }
+function Get-SavedWifiProfiles { param($InterfaceName) 'A', 'B', 'C' | ForEach-Object { [pscustomobject]@{ ProfileName = $_; Ssid = $_; IsOpen = ($_ -in $world.Open) } } }
 function Get-VisibleWifiNetworks { param($InterfaceName) $world.Signals.Clone() }
 function Get-CurrentWifiConnection { param($InterfaceName) if ($world.Current) { [pscustomobject]@{ Ssid = $world.Current; Signal = $world.Signals[$world.Current] } } }
 function Connect-WifiProfile {
@@ -26,7 +26,7 @@ function Test-RecentDisconnectWasManual { $world.ManualDisconnect }
 function Start-Scenario {
     param($Current, $Signals, $Refuse = @())
     $world.Current = $Current; $world.Signals = $Signals; $world.Refuse = $Refuse
-    $world.Connects = @(); $world.Manual = $false; $world.ManualDisconnect = $false; $world.Scans = 0
+    $world.Connects = @(); $world.Manual = $false; $world.ManualDisconnect = $false; $world.Scans = 0; $world.Open = @()
     Remove-Item -LiteralPath $manualPausePath -Force -ErrorAction SilentlyContinue
     $script:state = New-ControllerState
 }
@@ -90,6 +90,58 @@ Check 'redémarrage : connexion existante pas prise pour un choix manuel' ($worl
 Start-Scenario 'A' @{ A = 80; B = 50 }
 Step 30
 Check 'recherche toutes les 30 s quand tout est stable' ($world.Scans -eq 10)
+
+function Restart-Controller { Set-Content -LiteralPath $manualPausePath -Value 'x'; $script:state = New-ControllerState }
+
+Start-Scenario 'B' @{ A = 90; B = 40 }
+Restart-Controller
+Step 12
+Check 'pause puis redémarrage, déjà reconnecté par Windows : choix automatique' ($world.Current -eq 'A')
+
+Start-Scenario $null @{ A = 90; B = 40 }
+Restart-Controller
+Step 2
+$world.Current = 'B'
+Step 12
+Check 'pause puis redémarrage, reconnecté un peu plus tard par Windows : choix automatique' ($world.Current -eq 'A')
+
+Start-Scenario $null @{ A = 90; B = 40 }
+Restart-Controller
+Step 2
+$world.Current = 'B'; $world.Manual = $true
+Step 30
+Check 'pause puis redémarrage, réseau choisi à la main : conservé' ($world.Current -eq 'B')
+
+Start-Scenario 'A' @{ A = 90; B = 40 }
+Step 2
+$world.Current = $null; $world.ManualDisconnect = $true
+Step 2
+$world.Current = 'B'; $world.ManualDisconnect = $false
+Step 30
+Check 'pause sans redémarrage : réseau choisi ensuite conservé' ($world.Current -eq 'B')
+
+Start-Scenario 'C' @{ A = 90; B = 88; C = 30 }
+for ($n = 0; $n -lt 60; $n++) { $world.Signals = @{ A = 88 + 2 * ($n % 2); B = 90 - 2 * ($n % 2); C = 30 }; Step }
+Check 'deux réseaux forts en alternance : une seule bascule' ($world.Current -ne 'C' -and $world.Connects.Count -eq 1)
+
+Start-Scenario 'A' @{ A = 40; B = 90 }
+$world.Open = @('B')
+Step 30
+Check 'réseau protégé pas quitté pour un réseau ouvert' ($world.Connects.Count -eq 0)
+$settings.AllowOpenNetworks = $true
+Step 12
+Check 'réseau ouvert accepté si le réglage l''autorise' ($world.Current -eq 'B')
+$settings.AllowOpenNetworks = $false
+
+Start-Scenario $null @{ A = 40; B = 90 }
+$world.Open = @('B')
+Step 2
+Check 'sans Wi-Fi : réseau protégé préféré' ($world.Current -eq 'A')
+
+Start-Scenario 'B' @{ B = 40; C = 90 }
+$world.Open = @('B', 'C')
+Step 12
+Check 'entre deux réseaux ouverts : le plus fort' ($world.Current -eq 'C')
 
 Remove-Item -LiteralPath $DataDirectory -Recurse -Force -ErrorAction SilentlyContinue
 if ($failures -gt 0) { "$failures échec(s)"; exit 1 }

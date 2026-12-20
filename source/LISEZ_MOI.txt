@@ -36,7 +36,10 @@ CHOIX DU RÉSEAU
 - un réseau choisi à la main est conservé tant qu'il reste connecté ;
 - les profils automatiques et manuels sont tous pris en compte ;
 - après une déconnexion manuelle, aucune reconnexion automatique n’est tentée ;
-  le contrôleur reprend seulement après une connexion choisie par l’utilisateur ;
+  le contrôleur reprend après une connexion choisie par l’utilisateur, ou après
+  un redémarrage si Windows s'est reconnecté tout seul ;
+- un réseau ouvert (sans mot de passe) n'est choisi que si aucun réseau protégé
+  enregistré n'est utilisable (réglage AllowOpenNetworks) ;
 - le basculement natif autoSwitch par ordre de priorité est désactivé lors de
   l'installation afin de ne pas contredire le choix par puissance du signal.
 
@@ -46,6 +49,10 @@ PARTAGE DE CONNEXION MOBILE
 Le contrôleur se met en pause dès que le partage de connexion mobile est actif.
 Il ne risque donc pas de couper le point d'accès 5 GHz ni une copie locale. Il
 reprend automatiquement lorsque le partage est arrêté.
+
+ARRÊT IMPRÉVU
+Si le contrôleur s'arrête à cause d'une erreur, Windows le relance dans les
+5 minutes. Un réglage invalide est remplacé par sa valeur par défaut.
 
 JOURNAL ET RÉGLAGES
 Configuration :

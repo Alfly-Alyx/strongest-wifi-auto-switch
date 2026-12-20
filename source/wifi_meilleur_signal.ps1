@@ -25,13 +25,45 @@ $defaults = [ordered]@{
     FailedNetworkRetrySeconds = 300
     ManualSelectionHoldSeconds = 0
     PauseWhenHotspotIsOn     = $true
+    AllowOpenNetworks        = $false
 }
+$startupWarnings = @()
 
 if (Test-Path -LiteralPath $ConfigPath) {
-    $savedConfig = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    foreach ($property in @($defaults.Keys)) {
-        if ($null -ne $savedConfig.PSObject.Properties[$property]) {
-            $defaults[$property] = $savedConfig.$property
+    # Un fichier illisible ou un réglage invalide n'empêche pas le démarrage.
+    # Plusieurs essais : un éditeur ou un antivirus peut bloquer le fichier un instant.
+    $savedConfig = $null
+    for ($attempt = 1; $attempt -le 3 -and $null -eq $savedConfig; $attempt++) {
+        try {
+            $savedConfig = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($null -eq $savedConfig) { throw 'fichier vide' }
+        }
+        catch {
+            if ($attempt -eq 3) {
+                $startupWarnings += "Réglages illisibles, valeurs par défaut utilisées : $($_.Exception.Message)"
+            }
+            else {
+                Start-Sleep -Seconds 1
+            }
+        }
+    }
+    if ($null -ne $savedConfig) {
+        foreach ($property in @($defaults.Keys)) {
+            if ($null -eq $savedConfig.PSObject.Properties[$property]) { continue }
+            $value = $savedConfig.$property
+            try {
+                if ($defaults[$property] -is [bool]) {
+                    if ($value -isnot [bool]) { throw 'true ou false attendu' }
+                }
+                elseif ($defaults[$property] -is [int]) {
+                    if ($null -eq $value) { throw 'nombre attendu' }
+                    $value = [int]$value
+                }
+                $defaults[$property] = $value
+            }
+            catch {
+                $startupWarnings += "Réglage '$property' invalide, valeur par défaut utilisée : $($defaults[$property])."
+            }
         }
     }
 }
@@ -49,7 +81,7 @@ $settings.FailedNetworkRetrySeconds = [math]::Max(30, [int]$settings.FailedNetwo
 $settings.ManualSelectionHoldSeconds = [math]::Max(0, [int]$settings.ManualSelectionHoldSeconds)
 
 if (-not (Test-Path -LiteralPath $DataDirectory)) {
-    New-Item -Path $DataDirectory -ItemType Directory -Force | Out-Null
+    New-Item -Path $DataDirectory -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
 }
 $logPath = Join-Path $DataDirectory 'wifi_meilleur_signal.log'
 $stopPath = Join-Path $DataDirectory 'arreter.txt'
@@ -57,6 +89,18 @@ $globalStopPath = Join-Path $PSScriptRoot 'arreter_tous.txt'
 $pidPath = Join-Path $DataDirectory 'wifi_meilleur_signal.pid'
 $manualPausePath = Join-Path $DataDirectory 'pause_apres_deconnexion_manuelle.txt'
 $lastLoggedMessage = ''
+$logFailureReported = $false
+
+function Write-WindowsEvent {
+    param([string]$Message)
+
+    # Journal « Application » de Windows, source WiFiMeilleurSignal.
+    try {
+        [Diagnostics.EventLog]::WriteEntry('WiFiMeilleurSignal', $Message, [Diagnostics.EventLogEntryType]::Warning)
+    }
+    catch {
+    }
+}
 
 function Write-ControllerLog {
     param([string]$Message, [switch]$Always)
@@ -65,13 +109,22 @@ function Write-ControllerLog {
         return
     }
 
-    if ((Test-Path -LiteralPath $script:logPath) -and (Get-Item -LiteralPath $script:logPath).Length -gt 2MB) {
-        Move-Item -LiteralPath $script:logPath -Destination ($script:logPath + '.ancien') -Force
-    }
-
     $line = '{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
-    Add-Content -LiteralPath $script:logPath -Value $line -Encoding UTF8
-    $script:lastLoggedMessage = $Message
+    try {
+        if ((Test-Path -LiteralPath $script:logPath) -and (Get-Item -LiteralPath $script:logPath).Length -gt 2MB) {
+            Move-Item -LiteralPath $script:logPath -Destination ($script:logPath + '.ancien') -Force
+        }
+        Add-Content -LiteralPath $script:logPath -Value $line -Encoding UTF8
+        $script:lastLoggedMessage = $Message
+        $script:logFailureReported = $false
+    }
+    catch {
+        # Un journal indisponible ne doit jamais arrêter le contrôleur.
+        if (-not $script:logFailureReported) {
+            $script:logFailureReported = $true
+            Write-WindowsEvent "Journal impossible à écrire : $($_.Exception.Message) Dernier message : $Message"
+        }
+    }
     if ($Once) {
         Write-Output $line
     }
@@ -80,11 +133,36 @@ function Write-ControllerLog {
 function Invoke-Netsh {
     param([string[]]$Arguments)
 
-    $output = @(& "$env:SystemRoot\System32\netsh.exe" @Arguments 2>&1)
-    [pscustomobject]@{
-        ExitCode = $LASTEXITCODE
-        Lines    = $output
-        Text     = ($output -join "`n")
+    $startInfo = New-Object Diagnostics.ProcessStartInfo
+    $startInfo.FileName = "$env:SystemRoot\System32\netsh.exe"
+    # Guillemets et barres obliques finales protégés, pour les noms de réseaux inhabituels.
+    $startInfo.Arguments = @($Arguments | ForEach-Object {
+        '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
+    }) -join ' '
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = [Console]::OutputEncoding
+    $startInfo.StandardErrorEncoding = [Console]::OutputEncoding
+
+    $process = [Diagnostics.Process]::Start($startInfo)
+    try {
+        $output = $process.StandardOutput.ReadToEndAsync()
+        $errors = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit($script:netshTimeoutMilliseconds)) {
+            try { $process.Kill() } catch { }
+            throw (New-Object TimeoutException("netsh n'a pas répondu à temps."))
+        }
+        $text = ($output.Result + $errors.Result).TrimEnd()
+        [pscustomobject]@{
+            ExitCode = $process.ExitCode
+            Lines    = @($text -split '\r?\n')
+            Text     = $text
+        }
+    }
+    finally {
+        $process.Dispose()
     }
 }
 
@@ -168,11 +246,15 @@ function Get-SavedWifiProfiles {
     }
     $resolvedProfiles = foreach ($profile in @($profiles | Sort-Object ProfileName -Unique)) {
         $ssid = $profile.ProfileName
+        $isOpen = $false
         $details = Invoke-Netsh -Arguments @('wlan', 'show', 'profile', "name=$($profile.ProfileName)", "interface=$InterfaceName")
         if ($details.ExitCode -eq 0 -and $details.Text -match '(?im)^\s*(Nom du SSID|SSID name)\s*:\s*"(?<Ssid>.*)"\s*$') {
             $ssid = $Matches.Ssid
         }
-        [pscustomobject]@{ ProfileName = $profile.ProfileName; Ssid = $ssid }
+        if ($details.ExitCode -eq 0 -and $details.Text -match '(?im)^\s*(Authentification|Authentication)\s*:\s*(Ouvrir|Ouverte?|Open)\s*$') {
+            $isOpen = $true
+        }
+        [pscustomobject]@{ ProfileName = $profile.ProfileName; Ssid = $ssid; IsOpen = $isOpen }
     }
     @($resolvedProfiles)
 }
@@ -238,7 +320,14 @@ function Connect-WifiProfile {
         return $true
     }
 
-    $result = Invoke-Netsh -Arguments @('wlan', 'connect', "name=$ProfileName", "ssid=$Ssid", "interface=$InterfaceName")
+    try {
+        $result = Invoke-Netsh -Arguments @('wlan', 'connect', "name=$ProfileName", "ssid=$Ssid", "interface=$InterfaceName")
+    }
+    catch [TimeoutException] {
+        # Windows a peut-être reçu la demande : le résultat est vérifié au passage suivant.
+        Write-ControllerLog "Basculement vers '$Ssid' demandé, mais netsh n'a pas répondu à temps." -Always
+        return $true
+    }
     if ($result.ExitCode -eq 0) {
         Write-ControllerLog "Basculement demandé vers '$Ssid' (profil '$ProfileName')." -Always
         return $true
@@ -389,6 +478,7 @@ function New-ControllerState {
         ManualSsid        = $null
         ManualUntil       = [datetime]::MaxValue
         ManualPauseActive = Test-Path -LiteralPath $manualPausePath
+        PauseFromEarlierRun = Test-Path -LiteralPath $manualPausePath
     }
 }
 
@@ -489,13 +579,20 @@ function Invoke-ControllerPass {
     # 2. Choix de l'utilisateur.
     if (-not $ownSwitch -and $null -ne $previousSsid -and $null -eq $currentSsid -and (Test-RecentDisconnectWasManual)) {
         $State.ManualPauseActive = $true
+        $State.PauseFromEarlierRun = $false
         Set-Content -LiteralPath $manualPausePath -Value ((Get-Date).ToString('o')) -Encoding ASCII
         Write-ControllerLog 'Déconnexion manuelle détectée : reconnexion automatique suspendue.' -Always
     }
     if ($State.ManualPauseActive -and $null -ne $currentSsid) {
         $State.ManualPauseActive = $false
         Remove-Item -LiteralPath $manualPausePath -Force -ErrorAction SilentlyContinue
-        Set-ManualSelection $State $currentSsid
+        # Après un redémarrage, Windows a pu se reconnecter seul : ce n'est pas un choix.
+        if (-not $State.PauseFromEarlierRun -or (Test-ConnectionWasManual -Ssid $currentSsid)) {
+            Set-ManualSelection $State $currentSsid
+        }
+        else {
+            Write-ControllerLog "Windows s'est reconnecté à '$currentSsid' après un redémarrage : sélection automatique reprise." -Always
+        }
     }
     elseif (-not $ownSwitch -and $null -ne $currentSsid -and $currentSsid -ne $previousSsid -and
             $currentSsid -ne $State.ManualSsid -and (Test-ConnectionWasManual -Ssid $currentSsid)) {
@@ -543,6 +640,7 @@ function Invoke-ControllerPass {
                 ProfileName = $profile.ProfileName
                 Ssid        = $profile.Ssid
                 Signal      = [int]$visibleNetworks[$profile.Ssid]
+                IsOpen      = [bool]$profile.IsOpen
             }
         }
     })
@@ -563,6 +661,21 @@ function Invoke-ControllerPass {
         # Tous ont échoué et le PC est sans Wi-Fi : on recommence avec le plus fort.
         $State.FailedUntil.Clear()
         $usable = $candidates
+    }
+
+    # Un réseau ouvert (sans mot de passe) peut être imité par n'importe qui. Il n'est
+    # choisi que si le PC n'a pas de réseau protégé, sauf si le réglage l'autorise.
+    if (-not [bool]$settings.AllowOpenNetworks) {
+        $protected = @($usable | Where-Object { -not $_.IsOpen })
+        if ($protected.Count -gt 0) {
+            $usable = $protected
+        }
+        elseif ($null -ne $currentSsid -and
+                @($State.Profiles | Where-Object { $_.Ssid -eq $currentSsid -and $_.IsOpen }).Count -eq 0) {
+            Reset-Pending $State
+            Write-ControllerLog "Réseau protégé conservé : '$currentSsid' (les autres réseaux sont ouverts)."
+            return
+        }
     }
     $best = $usable | Sort-Object Signal -Descending | Select-Object -First 1
 
@@ -591,13 +704,10 @@ function Invoke-ControllerPass {
         return
     }
 
-    if ($State.PendingSsid -eq $best.Ssid) {
-        $State.PendingCount++
-    }
-    else {
-        $State.PendingSsid = $best.Ssid
-        $State.PendingCount = 1
-    }
+    # Le réseau actuel doit être battu plusieurs fois de suite, même si deux
+    # réseaux plus forts que lui passent en tête à tour de rôle.
+    $State.PendingSsid = $best.Ssid
+    $State.PendingCount++
     Write-ControllerLog "Meilleur signal détecté : '$($best.Ssid)' $($best.Signal)% contre '$currentSsid' $currentSignal% ($($State.PendingCount)/$($settings.StableMeasurements))."
     if ($State.PendingCount -ge [int]$settings.StableMeasurements) {
         Start-Switch $State $best
@@ -605,8 +715,13 @@ function Invoke-ControllerPass {
 }
 
 $wlanApi = $null
+$netshTimeoutMilliseconds = 15000
 if ($LoadOnly) {
     return
+}
+
+if ((Test-Path -LiteralPath $stopPath) -or (Test-Path -LiteralPath $globalStopPath)) {
+    exit 0 # La tâche relance le contrôleur régulièrement : ne rien écrire à chaque fois.
 }
 
 $mutex = $null
@@ -625,9 +740,13 @@ if (-not $Once) {
 }
 
 try {
-    Set-Content -LiteralPath $pidPath -Value $PID -Encoding ASCII
+    Set-Content -LiteralPath $pidPath -Value $PID -Encoding ASCII -ErrorAction SilentlyContinue
     $state = New-ControllerState
     Write-ControllerLog "Contrôleur démarré. Seuil=$($settings.RequiredAdvantagePercent) points; confirmations=$($settings.StableMeasurements)." -Always
+    foreach ($warning in $startupWarnings) {
+        Write-ControllerLog $warning -Always
+        Write-WindowsEvent $warning
+    }
 
     do {
         try {

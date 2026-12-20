@@ -10,8 +10,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Strongest WiFi Auto Switch")]
 [assembly: AssemblyDescription("Installe le contrôleur système de sélection du meilleur signal Wi-Fi.")]
 [assembly: AssemblyCompany("Alfly-Alyx")]
-[assembly: AssemblyVersion("1.3.1.0")]
-[assembly: AssemblyFileVersion("1.3.1.0")]
+[assembly: AssemblyVersion("1.3.2.0")]
+[assembly: AssemblyFileVersion("1.3.2.0")]
 
 internal static class StrongestWifiAutoSwitchSetup
 {

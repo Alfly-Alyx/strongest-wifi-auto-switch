@@ -9,5 +9,6 @@
   "ConnectTimeoutSeconds": 20,
   "FailedNetworkRetrySeconds": 300,
   "ManualSelectionHoldSeconds": 0,
-  "PauseWhenHotspotIsOn": true
+  "PauseWhenHotspotIsOn": true,
+  "AllowOpenNetworks": false
 }

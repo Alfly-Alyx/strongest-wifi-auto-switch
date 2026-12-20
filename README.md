@@ -33,6 +33,9 @@ No Wi-Fi password is read, and the program sends no data.
 - If the connection fails, it tries the next network and ignores the one that refused for 5 minutes.
 - A network you choose manually is kept for as long as it stays connected.
 - After a manual disconnection, the program waits until you choose a network yourself.
+- After a restart, if Windows reconnected by itself, automatic selection resumes.
+- An open network (no password) is chosen only if no saved protected network is usable.
+- If it stops because of an error, Windows restarts it within 5 minutes.
 - It pauses while the mobile hotspot is on.
 
 ## Settings
@@ -52,8 +55,11 @@ File `%ProgramFiles%\WiFiMeilleurSignal\configuration.json`, read when the progr
 | `FailedNetworkRetrySeconds` | 300 | How long a network that refused the connection is ignored |
 | `ManualSelectionHoldSeconds` | 0 | How long a manually chosen network is kept (0: as long as it stays connected) |
 | `PauseWhenHotspotIsOn` | true | Pause while the mobile hotspot is on |
+| `AllowOpenNetworks` | false | Allows leaving a protected network for a stronger open one |
 
-Log: `%ProgramFiles%\WiFiMeilleurSignal\Data\wifi_meilleur_signal.log`
+An invalid setting is replaced by its default value, and the log reports it.
+
+Log: `%ProgramFiles%\WiFiMeilleurSignal\Data\wifi_meilleur_signal.log`. If this file cannot be written, the program keeps running and reports it in the Windows "Application" event log.
 
 ## Known limitations
 

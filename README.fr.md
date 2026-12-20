@@ -31,6 +31,9 @@ Aucun mot de passe Wi-Fi n'est lu, et le programme n'envoie aucune donnée.
 - Si la connexion échoue, il essaie le réseau suivant et ignore pendant 5 minutes celui qui a refusé.
 - Un réseau choisi à la main est conservé tant qu'il reste connecté.
 - Après une déconnexion manuelle, le programme attend que l'utilisateur choisisse lui-même un réseau.
+- Après un redémarrage, si Windows s'est reconnecté tout seul, le choix automatique reprend.
+- Un réseau ouvert (sans mot de passe) n'est choisi que si aucun réseau protégé enregistré n'est utilisable.
+- S'il s'arrête à cause d'une erreur, Windows le relance dans les 5 minutes.
 - Il se met en pause quand le partage de connexion mobile est actif.
 
 ## Réglages
@@ -50,8 +53,11 @@ Fichier `%ProgramFiles%\WiFiMeilleurSignal\configuration.json`, lu au démarrage
 | `FailedNetworkRetrySeconds` | 300 | Durée pendant laquelle un réseau qui a refusé la connexion est ignoré |
 | `ManualSelectionHoldSeconds` | 0 | Durée de conservation d'un réseau choisi à la main (0 : tant qu'il reste connecté) |
 | `PauseWhenHotspotIsOn` | true | Pause pendant le partage de connexion mobile |
+| `AllowOpenNetworks` | false | Autorise à quitter un réseau protégé pour un réseau ouvert plus fort |
 
-Journal : `%ProgramFiles%\WiFiMeilleurSignal\Data\wifi_meilleur_signal.log`
+Un réglage invalide est remplacé par sa valeur par défaut, et le journal le signale.
+
+Journal : `%ProgramFiles%\WiFiMeilleurSignal\Data\wifi_meilleur_signal.log`. Si ce fichier ne peut pas être écrit, le programme continue et le signale dans le journal « Application » de Windows.
 
 ## Limites connues
 
